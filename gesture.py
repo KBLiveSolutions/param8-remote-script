@@ -20,7 +20,12 @@ class GestureEncoderElement(EncoderElement):
     def receive_value(self, value):
         if self._schedule_fn is not None:
             if not self._gesture_open:
-                self.begin_gesture()
+                p = self._parameter_to_map_to
+                if p is not None:
+                    try:
+                        p.begin_gesture()
+                    except Exception:
+                        pass
                 self._gesture_open = True
             self._gesture_gen += 1
             gen = self._gesture_gen
@@ -31,7 +36,12 @@ class GestureEncoderElement(EncoderElement):
         if gen != self._gesture_gen:
             return
         self._gesture_open = False
-        self.end_gesture()
+        p = self._parameter_to_map_to
+        if p is not None:
+            try:
+                p.end_gesture()
+            except Exception:
+                pass
 
 
 class GestureManager:
