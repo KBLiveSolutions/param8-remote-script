@@ -206,7 +206,7 @@ class MixerComponent(MixerComponentBase):
             else:
                 sensitivity = (selected_param.max - selected_param.min) / 127.0
             value = self.process_relative_encoder(current_value, value, sensitivity=sensitivity, min_val=selected_param.min, max_val=selected_param.max)
-            self._parent._gesture_manager.touch(selected_param)
+            self._parent._undo_grouper.touch()
             selected_param.value = value
     
     @Song_Position.value
@@ -351,14 +351,14 @@ class MixerComponent(MixerComponentBase):
     def on_Cue_Volume_changed(self, value, button):
         p = self.song.master_track.mixer_device.cue_volume
         value = self.process_relative_encoder(p.value, value, sensitivity=0.01)
-        self._parent._gesture_manager.touch(p)
+        self._parent._undo_grouper.touch()
         p.value = value
 
     @Master_Volume.value
     def on_Master_Volume_changed(self, value, button):
         v = self.song.master_track.mixer_device.volume
         value = self.process_relative_encoder(v.value, value, sensitivity=0.01, min_val=v.min, max_val=v.max)
-        self._parent._gesture_manager.touch(v)
+        self._parent._undo_grouper.touch()
         v.value = value
 
     @Send_A.value
@@ -394,7 +394,7 @@ class MixerComponent(MixerComponentBase):
         if idx >= len(sends):
             return
         v = sends[idx]
-        self._parent._gesture_manager.touch(v)
+        self._parent._undo_grouper.touch()
         v.value = self.process_relative_encoder(v.value, value, sensitivity=0.01, min_val=v.min, max_val=v.max)
         r = v.max - v.min
         norm_val = (v.value - v.min) / r * 127 if r > 0 else 0
@@ -404,14 +404,14 @@ class MixerComponent(MixerComponentBase):
     def on_Track_Volume_changed(self, value, button):
         if self._selected_track and hasattr(self._selected_track, 'mixer_device'):
             v = self._selected_track.mixer_device.volume
-            self._parent._gesture_manager.touch(v)
+            self._parent._undo_grouper.touch()
             v.value = self.process_relative_encoder(v.value, value, sensitivity=0.01)
 
     @Track_Pan.value
     def on_Track_Pan_changed(self, value, button):
         if self._selected_track and hasattr(self._selected_track, 'mixer_device'):
             p = self._selected_track.mixer_device.panning
-            self._parent._gesture_manager.touch(p)
+            self._parent._undo_grouper.touch()
             p.value = self.process_relative_encoder(p.value, value, sensitivity=0.015, min_val=-1.0, max_val=1.0)
 
     @tempo.value

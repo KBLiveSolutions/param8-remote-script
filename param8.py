@@ -19,7 +19,7 @@ from .colors import LIVE_COLORS_TO_MIDI_VALUES, RGB_COLOR_TABLE
 from .fn_dispatch import FnDispatchMixin
 from .snapshot import SnapshotMixin
 from .name_request import NameRequestMixin
-from .gesture import GestureManager, GestureEncoderElement
+from .gesture import UndoGrouper, GestureEncoderElement
 
 SCRIPT_NAME = 'param8'
 SCRIPT_VER = 'v1.1'
@@ -98,7 +98,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
         _instances.append(self)
         self._instance_id = _instances.index(self)
         super(param8, self).__init__(*a, **k)
-        self._gesture_manager = GestureManager(self.schedule_message)
+        self._undo_grouper = UndoGrouper(self.song, self.schedule_message)
         print("====================================")
         print(f"param8 DEBUG-BUILD v2 INSTANCE_ID={self._instance_id}")
         print(f"param8 INSTANCE_ID={self._instance_id}  (all instances: {len(_instances)})  -> will default to bank {self._instance_id}")
@@ -305,7 +305,8 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                 enc = GestureEncoderElement(
                     MIDI_CC_TYPE, MIDI_CHANNEL, slider_actions[control],
                     Live.MidiMap.MapMode.relative_smooth_two_compliment,
-                    schedule_fn=self.schedule_message)
+                    schedule_fn=self.schedule_message,
+                    song=self.song)
                 enc.mapping_sensitivity = 2.0
             else:
                 enc = self.make_encoder(slider_actions[control], MIDI_CHANNEL, msg_type=MIDI_CC_TYPE, name=control)
