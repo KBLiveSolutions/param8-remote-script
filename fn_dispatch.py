@@ -23,10 +23,12 @@ class FnDispatchMixin:
             v_str = None
             norm_val = None
 
+            gm = self._gesture_manager
             if fn_id == 44:  # Track Volume (selected track)
                 track = song.view.selected_track
                 if liveobj_valid(track):
                     p = track.mixer_device.volume
+                    gm.touch(p)
                     p.value = rel(p.value, val, sensitivity=0.01, min_val=p.min, max_val=p.max)
                     v_str = p.str_for_value(p.value)
                     r = p.max - p.min
@@ -35,6 +37,7 @@ class FnDispatchMixin:
                 track = song.view.selected_track
                 if liveobj_valid(track):
                     p = track.mixer_device.panning
+                    gm.touch(p)
                     p.value = rel(p.value, val, sensitivity=0.01, min_val=p.min, max_val=p.max)
                     v_str = p.str_for_value(p.value)
                     r = p.max - p.min
@@ -48,6 +51,7 @@ class FnDispatchMixin:
                 device = song.view.selected_device
                 if liveobj_valid(device) and len(device.parameters) > param_idx + 1:
                     p = device.parameters[param_idx + 1]  # +1: skip Device On/Off
+                    gm.touch(p)
                     p.value = rel(p.value, val, sensitivity=0.01, min_val=p.min, max_val=p.max)
                     v_str = p.str_for_value(p.value)
                     r = p.max - p.min

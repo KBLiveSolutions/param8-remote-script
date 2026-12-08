@@ -394,6 +394,7 @@ class SimpleDeviceParameterComponent(Component):
             r = param.max - param.min
             new_val = param.min + new_idx * r / (num_q_custom - 1) if (r > 0 and num_q_custom > 1) else param.min
             if abs(param.value - new_val) > 1e-9:
+                self._parent._gesture_manager.touch(param)
                 param.value = new_val
             if self.device_control_enabled:
                 fader_val = new_idx * 127 // max(1, num_q_custom - 1)

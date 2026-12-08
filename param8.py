@@ -19,6 +19,7 @@ from .colors import LIVE_COLORS_TO_MIDI_VALUES, RGB_COLOR_TABLE
 from .fn_dispatch import FnDispatchMixin
 from .snapshot import SnapshotMixin
 from .name_request import NameRequestMixin
+from .gesture import GestureManager, GestureEncoderElement
 
 SCRIPT_NAME = 'param8'
 SCRIPT_VER = 'v1.1'
@@ -97,6 +98,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
         _instances.append(self)
         self._instance_id = _instances.index(self)
         super(param8, self).__init__(*a, **k)
+        self._gesture_manager = GestureManager(self.schedule_message)
         print("====================================")
         print(f"param8 DEBUG-BUILD v2 INSTANCE_ID={self._instance_id}")
         print(f"param8 INSTANCE_ID={self._instance_id}  (all instances: {len(_instances)})  -> will default to bank {self._instance_id}")
@@ -299,8 +301,16 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
         for control in button_actions:
             self.buttons[control] = self.make_button(button_actions[control], MIDI_CHANNEL, msg_type=MIDI_CC_TYPE, name=control)
         for control in slider_actions:
-            self.encoders[control] = self.make_encoder(slider_actions[control], MIDI_CHANNEL, msg_type=MIDI_CC_TYPE, name=control)
-            self.encoders[control].set_feedback_delay(1)
+            if control.startswith('Device_Encoder_'):
+                enc = GestureEncoderElement(
+                    MIDI_CC_TYPE, MIDI_CHANNEL, slider_actions[control],
+                    Live.MidiMap.MapMode.relative_smooth_two_compliment,
+                    schedule_fn=self.schedule_message)
+                enc.mapping_sensitivity = 2.0
+            else:
+                enc = self.make_encoder(slider_actions[control], MIDI_CHANNEL, msg_type=MIDI_CC_TYPE, name=control)
+            enc.set_feedback_delay(1)
+            self.encoders[control] = enc
         self.parameter_controls_raw = [self.encoders["Device_Encoder_1"], self.encoders["Device_Encoder_2"], self.encoders["Device_Encoder_3"], self.encoders["Device_Encoder_4"], self.encoders["Device_Encoder_5"], self.encoders["Device_Encoder_6"], self.encoders["Device_Encoder_7"], self.encoders["Device_Encoder_8"]]
         self.device_parameter_buttons = ButtonMatrixElement(rows=[self.parameter_controls_raw])
         self.global_param_controls = ButtonMatrixElement(name="Track_Controls", rows=[self.parameter_controls_raw])
