@@ -134,12 +134,11 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
         try:
             self._send_track_name()
             self._device_parameters.send_context_labels()
-            self._send_midi((0xF0, 0x6F, 0x2A, 0, 0xF7))
-            # Default: independent mode (lock to current device, don't follow blue hand)
+            self._send_midi((0xF0, 0x6F, 0x2A, 0 if self._device_lock_enabled else 1, 0xF7))
             device = self._device_parameters._device
             if not liveobj_valid(device):
                 device = self.song.view.selected_device
-            if liveobj_valid(device):
+            if liveobj_valid(device) and not self._device_lock_enabled:
                 self._locked_device = device
                 self.lock_to_device(device)
         except Exception as e:
@@ -181,7 +180,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
 
     @listens('selected_track')
     def _on_selected_track_for_device(self):
-        if self._device_lock_enabled:
+        if not self._device_lock_enabled:
             return
         self._send_track_name()
 
@@ -367,7 +366,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                 self._resync_selected_track()
         except Exception as e:
             print(f"_toggle_device_lock: {e}")
-        self._send_midi((0xF0, 0x6F, 0x2A, 1 if self._device_lock_enabled else 0, 0xF7))
+        self._send_midi((0xF0, 0x6F, 0x2A, 0 if self._device_lock_enabled else 1, 0xF7))
 
     def _set_device_lock(self, enabled):
         if enabled == self._device_lock_enabled:
@@ -394,7 +393,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
 
     def _on_device_lock_changed(self, _):
         try:
-            self._send_midi((0xF0, 0x6F, 0x2A, 1 if getattr(self, '_device_lock_enabled', False) else 0, 0xF7))
+            self._send_midi((0xF0, 0x6F, 0x2A, 0 if getattr(self, '_device_lock_enabled', False) else 1, 0xF7))
         except Exception as e:
             print(f"_on_device_lock_changed: {e}")
 
