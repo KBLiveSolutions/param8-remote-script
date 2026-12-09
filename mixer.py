@@ -235,6 +235,8 @@ class MixerComponent(MixerComponentBase):
 
     @listens("selected_track")
     def _on_selected_track_changed(self):
+        if getattr(self._parent, '_device_lock_enabled', False):
+            return
         selected_track = self.song.view.selected_track
         tracks = list(self.song.visible_tracks) + list(self.song.return_tracks) + [self.song.master_track]
         t_idx = next((i for i, t in enumerate(tracks) if t == selected_track), 0)

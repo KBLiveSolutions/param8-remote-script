@@ -181,6 +181,8 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
 
     @listens('selected_track')
     def _on_selected_track_for_device(self):
+        if self._device_lock_enabled:
+            return
         self._send_track_name()
 
     def _send_track_name(self):
@@ -362,6 +364,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                 self._locked_device = device
                 if liveobj_valid(device):
                     self.lock_to_device(device)
+                self._resync_selected_track()
         except Exception as e:
             print(f"_toggle_device_lock: {e}")
         self._send_midi((0xF0, 0x6F, 0x2A, 1 if self._device_lock_enabled else 0, 0xF7))
@@ -381,8 +384,13 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                 self._locked_device = device
                 if liveobj_valid(device):
                     self.lock_to_device(device)
+                self._resync_selected_track()
         except Exception as e:
             print(f"_set_device_lock: {e}")
+
+    def _resync_selected_track(self):
+        self._send_track_name()
+        self._mixer._update_selected_strip()
 
     def _on_device_lock_changed(self, _):
         try:
@@ -515,6 +523,9 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                     if preset == self.active_mode and is_fn and fader_idx < 8:
                         self._fn_fader_map[fn_id] = fader_idx
                         self._activate_fn_listener(preset, fader_idx, fn_id)
+                return
+            if midi_bytes[2] == 0x1D:  # Global button fn_id changed from editor
+                self.schedule_message(1, self._mixer.force_update_buttons)
                 return
             if midi_bytes[2] == 4:
                 print(f"=== PRESET SYSEX received: {midi_bytes[3]} ===")
