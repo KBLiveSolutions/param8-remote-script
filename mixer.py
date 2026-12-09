@@ -84,6 +84,7 @@ class MixerComponent(MixerComponentBase):
         self._selected_track = None
         self._sync_callback = None
         self._last_sync_beat = -1
+        self._display_track_idx = 0
 
         super(MixerComponent, self).__init__(*a, **k)
         self.on_cue_volume_changed.subject = self.song.master_track.mixer_device.cue_volume
@@ -240,12 +241,16 @@ class MixerComponent(MixerComponentBase):
         selected_track = self.song.view.selected_track
         tracks = list(self.song.visible_tracks) + list(self.song.return_tracks) + [self.song.master_track]
         t_idx = next((i for i, t in enumerate(tracks) if t == selected_track), 0)
+        self._display_track_idx = t_idx
         self._try_send_fn_display(76, selected_track.name, t_idx / max(len(tracks) - 1, 1) * 127)
         self._update_selected_strip()
 
     def _update_selected_strip(self):
         """Met à jour la channel strip pour la piste sélectionnée"""
-        selected_track = self.song.view.selected_track
+        if not getattr(self._parent, '_device_lock_enabled', False):
+            selected_track = self._get_display_track()
+        else:
+            selected_track = self.song.view.selected_track
         
         if selected_track != self._selected_track:
             # Déconnecter l'ancienne piste
@@ -293,6 +298,30 @@ class MixerComponent(MixerComponentBase):
         self._on_track_solo_changed.subject = None
         self._on_track_arm_changed.subject = None
 
+    def _get_display_track(self):
+        tracks = self._all_navigable_tracks()
+        if not tracks:
+            return self.song.view.selected_track
+        self._display_track_idx = max(0, min(len(tracks) - 1, self._display_track_idx))
+        return tracks[self._display_track_idx]
+
+    def _sync_display_track_to_selection(self):
+        selected = self.song.view.selected_track
+        tracks = self._all_navigable_tracks()
+        self._display_track_idx = next((i for i, t in enumerate(tracks) if t == selected), 0)
+
+    def _scroll_display_track(self, delta):
+        tracks = self._all_navigable_tracks()
+        if not tracks:
+            return
+        self._display_track_idx = max(0, min(len(tracks) - 1, self._display_track_idx + delta))
+        track = tracks[self._display_track_idx]
+        self._try_send_fn_display(76, track.name, self._display_track_idx / max(len(tracks) - 1, 1) * 127)
+        if self._parent is not None:
+            self._parent._send_track_name()
+        self._selected_track = None
+        self._update_selected_strip()
+
     @listens('mute')
     def _on_track_mute_changed(self):
         if self._selected_track and self._selected_track != self.song.master_track:
@@ -317,19 +346,25 @@ class MixerComponent(MixerComponentBase):
 
     @next_track_button.released_immediately
     def on_next_track_button_pressed(self, button):
-        tracks = self._all_navigable_tracks()
-        selected = self.song.view.selected_track
-        current_index = next((i for i, t in enumerate(tracks) if t == selected), 0)
-        self.song.view.selected_track = tracks[(current_index + 1) % len(tracks)]
-        print(f"Selected track: {self.song.view.selected_track.name}")
+        if not getattr(self._parent, '_device_lock_enabled', False):
+            self._scroll_display_track(1)
+        else:
+            tracks = self._all_navigable_tracks()
+            selected = self.song.view.selected_track
+            current_index = next((i for i, t in enumerate(tracks) if t == selected), 0)
+            self.song.view.selected_track = tracks[(current_index + 1) % len(tracks)]
+            print(f"Selected track: {self.song.view.selected_track.name}")
 
     @prev_track_button.released_immediately
     def on_prev_track_button_pressed(self, button):
-        tracks = self._all_navigable_tracks()
-        selected = self.song.view.selected_track
-        current_index = next((i for i, t in enumerate(tracks) if t == selected), 0)
-        self.song.view.selected_track = tracks[(current_index - 1) % len(tracks)]
-        print(f"Selected track: {self.song.view.selected_track.name}")
+        if not getattr(self._parent, '_device_lock_enabled', False):
+            self._scroll_display_track(-1)
+        else:
+            tracks = self._all_navigable_tracks()
+            selected = self.song.view.selected_track
+            current_index = next((i for i, t in enumerate(tracks) if t == selected), 0)
+            self.song.view.selected_track = tracks[(current_index - 1) % len(tracks)]
+            print(f"Selected track: {self.song.view.selected_track.name}")
 
     @next_track_button.pressed_delayed
     def on_next_track_button_pressed_delayed(self, button):
@@ -389,7 +424,7 @@ class MixerComponent(MixerComponentBase):
     def on_Send_L_changed(self, v, _): self._handle_send(11, v)
 
     def _handle_send(self, idx, value):
-        t = self.song.view.selected_track
+        t = self._selected_track
         if not liveobj_valid(t) or not hasattr(t, 'mixer_device'):
             return
         sends = t.mixer_device.sends
@@ -595,7 +630,7 @@ class MixerComponent(MixerComponentBase):
         fn_map = getattr(self._parent, '_fn_fader_map', None) if self._parent else None
         if fn_map is None:
             return
-        t = self.song.view.selected_track
+        t = self._selected_track
         if not liveobj_valid(t) or not hasattr(t, 'mixer_device'):
             return
         sends = t.mixer_device.sends

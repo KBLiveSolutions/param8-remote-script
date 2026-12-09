@@ -132,6 +132,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
 
     def _push_startup_labels(self):
         try:
+            self._mixer._sync_display_track_to_selection()
             self._send_track_name()
             self._device_parameters.send_context_labels()
             self._send_midi((0xF0, 0x6F, 0x2A, 0 if self._device_lock_enabled else 1, 0xF7))
@@ -186,7 +187,10 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
 
     def _send_track_name(self):
         try:
-            track = self.song.view.selected_track
+            if not self._device_lock_enabled:
+                track = self._mixer._get_display_track()
+            else:
+                track = self.song.view.selected_track
             name = track.name if liveobj_valid(track) else "---"
             self.send_display(6, 0, name)
         except Exception as e:
@@ -388,6 +392,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
             print(f"_set_device_lock: {e}")
 
     def _resync_selected_track(self):
+        self._mixer._sync_display_track_to_selection()
         self._send_track_name()
         self._mixer._update_selected_strip()
 
