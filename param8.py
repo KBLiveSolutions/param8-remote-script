@@ -528,6 +528,10 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                         self._fn_fader_map[fn_id] = fader_idx
                         self._activate_fn_listener(preset, fader_idx, fn_id)
                 return
+            if midi_bytes[2] == 0x1C:  # Global encoder fn_id changed from editor
+                self._fn_fader_map = {}
+                self.schedule_message(1, lambda: self._send_midi((0xF0, 0x6F, 0x07, self.active_mode, 0xF7)))
+                return
             if midi_bytes[2] == 0x1D:  # Global button fn_id changed from editor
                 self.schedule_message(1, self._mixer.force_update_buttons)
                 return
