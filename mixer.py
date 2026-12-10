@@ -169,7 +169,9 @@ class MixerComponent(MixerComponentBase):
         if liveobj_valid(selected_param):
             r = selected_param.max - selected_param.min
             cc_val = (selected_param.value - selected_param.min) / r * 127 if r > 0 else 0
-            self._try_send_fn_display(47, selected_param.str_for_value(selected_param.value), cc_val, name=selected_param.name)
+            raw_name = selected_param.name
+            p_name = raw_name if len(raw_name) <= 14 else raw_name[:13] + "."
+            self._try_send_fn_display(47, selected_param.str_for_value(selected_param.value), cc_val, name=p_name)
             self.on_parameter_changed.subject = selected_param
         else:
             self._try_send_fn_display(47, "---", name="Sel. Param.")

@@ -144,6 +144,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                 self.lock_to_device(device)
         except Exception as e:
             print(f"_push_startup_labels: {e}")
+        self.schedule_message(5, self._mixer.update_component)
 
     def _send_bpm(self):
         try:
@@ -528,7 +529,27 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                         self._fn_fader_map[fn_id] = fader_idx
                         self._activate_fn_listener(preset, fader_idx, fn_id)
                 return
+            if midi_bytes[2] == 0x27:  # Editor saved — rebuild fn_fader_map and push values
+                for key in list(self._param_watchers.keys()):
+                    old_param, old_cb = self._param_watchers[key]
+                    try:
+                        if liveobj_valid(old_param) and old_param.value_has_listener(old_cb):
+                            old_param.remove_value_listener(old_cb)
+                    except Exception:
+                        pass
+                self._param_watchers = {}
+                self._fn_fader_map = {}
+                self.schedule_message(1, lambda: self._send_midi((0xF0, 0x6F, 0x07, self.active_mode, 0xF7)))
+                return
             if midi_bytes[2] == 0x1C:  # Global encoder fn_id changed from editor
+                for key in list(self._param_watchers.keys()):
+                    old_param, old_cb = self._param_watchers[key]
+                    try:
+                        if liveobj_valid(old_param) and old_param.value_has_listener(old_cb):
+                            old_param.remove_value_listener(old_cb)
+                    except Exception:
+                        pass
+                self._param_watchers = {}
                 self._fn_fader_map = {}
                 self.schedule_message(1, lambda: self._send_midi((0xF0, 0x6F, 0x07, self.active_mode, 0xF7)))
                 return
@@ -615,6 +636,21 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
         try:
             song = self.song
             track = song.view.selected_track
+            if fn_id == 42:
+                t = song.tempo
+                return f"{t:.2f} BPM", (t - 20.0) / (300.0 - 20.0) * 127
+            if fn_id == 43:
+                scene = song.view.selected_scene
+                if liveobj_valid(scene):
+                    scenes = list(song.scenes)
+                    idx = scenes.index(scene)
+                    name = scene.name if scene.name else f"Scene {idx + 1}"
+                    return name, idx / max(len(scenes) - 1, 1) * 127
+            if fn_id == 46:
+                song_length = song.song_length
+                if song_length > 0:
+                    bt = song.get_current_beats_song_time()
+                    return f"{bt.bars}.{bt.beats}.{bt.sub_division}", song.current_song_time / song_length * 127
             if fn_id == 63:
                 v = song.groove_amount
                 return f"{v * 100:.1f}%", v / 1.3 * 127
@@ -643,14 +679,27 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
             v_str, norm_val = self._get_fn_current_display(fn_id)
             if v_str is not None:
                 try:
-                    self.send_display(1, fader_idx, v_str)
-                    if norm_val is not None:
-                        self._send_midi((0xB0 | 7, fn_id & 0x7F, min(max(int(norm_val), 0), 127)))
+                    _no_param_names = {63: "Groove"}
+                    cc = int(norm_val) if norm_val is not None else None
+                    self._mixer._try_send_fn_display(fn_id, v_str, cc, name=_no_param_names.get(fn_id))
                 except Exception as e:
                     print(f"_activate_fn_listener (no-param) error: {e}")
             return
+        if fn_id == 47:
+            self._mixer.on_selected_parameter_changed()
+            self._watch_parameter(preset, fader_idx, param)
+            return
         try:
-            self.send_display(1, fader_idx, param.str_for_value(param.value))
+            r = param.max - param.min
+            cc_val = (param.value - param.min) / r * 127 if r > 0 else 0
+            _fn_names = {40: "Master Vol.", 41: "Cue Vol.", 44: "Volume", 45: "Pan"}
+            if 64 <= fn_id <= 75:
+                fn_name = f"Send {chr(65 + fn_id - 64)}"
+            elif fn_id >= 80:
+                fn_name = getattr(param, 'name', None)
+            else:
+                fn_name = _fn_names.get(fn_id)
+            self._mixer._try_send_fn_display(fn_id, param.str_for_value(param.value), cc_val, name=fn_name)
         except Exception as e:
             print(f"_activate_fn_listener send_display error: {e}")
         self._watch_parameter(preset, fader_idx, param)
