@@ -174,7 +174,7 @@ class MixerComponent(MixerComponentBase):
             self._try_send_fn_display(47, selected_param.str_for_value(selected_param.value), cc_val, name=p_name)
             self.on_parameter_changed.subject = selected_param
         else:
-            self._try_send_fn_display(47, "---", name="Sel. Param.")
+            self._try_send_fn_display(47, "", name="~Sel. Param.")
 
     @listens('value')
     def on_parameter_changed(self):
