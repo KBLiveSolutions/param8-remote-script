@@ -91,7 +91,7 @@ class NameRequestMixin:
                 pass
 
         def on_value_changed(p=param, i=idx, pr=preset):
-            if self.active_mode != pr:
+            if getattr(self, '_received_case4', False) and self.active_mode != pr:
                 return
             if liveobj_valid(p):
                 self.send_display(1, i, p.str_for_value(p.value))
@@ -138,6 +138,11 @@ class NameRequestMixin:
             self.song.set_data(data_key, json.dumps(mappings))
             print(f"ClearNaming: removed mapping {map_key}")
 
+    def _send_preset_values(self, preset):
+        for (pr, idx), (param, _) in list(self._param_watchers.items()):
+            if pr == preset and liveobj_valid(param):
+                self.send_display(1, idx, param.str_for_value(param.value))
+
     def _send_preset_names(self, preset):
         data_key = "param8_mappings"
         try:
@@ -159,6 +164,11 @@ class NameRequestMixin:
             self._send_midi(tuple(message))
 
     def _restore_param_mappings(self):
+        # Clear all existing watchers from firmware before restoring
+        for (preset, idx) in list(self._param_watchers.keys()):
+            self._send_midi((240, 111, 18, preset, idx, 0, 247))
+        self._param_watchers = {}
+
         data_key = "param8_mappings"
         try:
             raw = self.song.get_data(data_key, "")
@@ -183,9 +193,12 @@ class NameRequestMixin:
                 self._watch_parameter(preset, idx, param)
                 print(f"NameRequest: restored watcher for '{info['param']}' on encoder {idx} preset {preset}")
             elif not param:
-                print(f"NameRequest: could not find param '{info['param']}' on '{info['device']}' ({info['track']})")
+                self._send_midi((240, 111, 18, preset, idx, 0, 247))
+                print(f"NameRequest: cleared firmware name for missing param '{info['param']}' encoder {idx} preset {preset}")
         for p in sent_presets:
             self._send_preset_names(p)
+            self._send_preset_values(p)
+
 
     def _find_param_by_names(self, track_name, device_name, param_name):
         for track in list(self.song.visible_tracks) + list(self.song.return_tracks) + [self.song.master_track]:

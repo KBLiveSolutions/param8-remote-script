@@ -14,6 +14,7 @@ PARAM_VALUE = 1
 BANK_NAME = 2
 DEVICE_NAME = 3
 MAX_NUM_SENDS = 4
+PARAM_QUANTIZED = 0x1F
 
 class MixerComponent(MixerComponentBase):
     Master_Volume = SendReceiveValueControl()
@@ -171,8 +172,15 @@ class MixerComponent(MixerComponentBase):
             cc_val = (selected_param.value - selected_param.min) / r * 127 if r > 0 else 0
             self._try_send_fn_display(47, selected_param.str_for_value(selected_param.value), cc_val, name=selected_param.name)
             self.on_parameter_changed.subject = selected_param
+            try:
+                items = list(selected_param.value_items)
+                num_q = min(len(items), 127) if len(items) >= 2 else 0
+            except (RuntimeError, AttributeError):
+                num_q = 0
+            self._try_send_fn_quantized(47, num_q)
         else:
-            self._try_send_fn_display(47, "---", name="Sel. Param.")
+            self._try_send_fn_quantized(47, 0)
+            self._try_send_fn_display(47, "", name="Sel. Param.")
 
     @listens('value')
     def on_parameter_changed(self):
@@ -615,6 +623,14 @@ class MixerComponent(MixerComponentBase):
             self.send_display(PARAM_VALUE, fader_idx, v_str)
             if cc_val is not None and self._parent:
                 self._parent._send_midi((0xB0 | 7, fn_id & 0x7F, min(max(int(cc_val), 0), 127)))
+
+    def _try_send_fn_quantized(self, fn_id, num_items):
+        fn_map = getattr(self._parent, '_fn_fader_map', None) if self._parent else None
+        if fn_map is None:
+            return
+        fader_idx = fn_map.get(fn_id)
+        if fader_idx is not None and self._parent:
+            self._parent.send_display(PARAM_QUANTIZED, fader_idx, "", min(num_items, 127))
 
     def get_snapshotable_params(self):
         params = [None] * 8

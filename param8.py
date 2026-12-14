@@ -115,6 +115,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
             self.create_mixer()
             # self.set_device_component(self._device)
         self.active_mode = 1
+        self._received_case4 = False
         self._device_parameters.look_for_param8_device(self.active_mode)
         self.send_sysex((240, 111, 5, 0, 1, 1, 247))
         self.schedule_message(20, self._delayed_handshake)
@@ -127,7 +128,6 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
         print("param8 OK")
 
     def _delayed_handshake(self):
-        self.send_sysex((240, 111, 5, 0, 1, 1, 247))
         self.schedule_message(10, self._push_startup_labels)
 
     def _push_startup_labels(self):
@@ -138,7 +138,12 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
             self._send_midi((0xF0, 0x6F, 0x2A, 0 if self._device_lock_enabled else 1, 0xF7))
             device = self._device_parameters._device
             if not liveobj_valid(device):
-                device = self.song.view.selected_device
+                try:
+                    track = self.song.view.selected_track
+                    if liveobj_valid(track):
+                        device = track.view.selected_device
+                except Exception:
+                    pass
             if liveobj_valid(device) and not self._device_lock_enabled:
                 self._locked_device = device
                 self.lock_to_device(device)
@@ -518,6 +523,10 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
             if midi_bytes[2] == 0x2A:
                 self._set_device_lock(midi_bytes[3] != 0)
                 return
+            if midi_bytes[2] == 0x0E:  # end of preset controls response
+                if self.active_mode < 24:
+                    self._send_preset_values(self.active_mode)
+                return
             if midi_bytes[2] == 0x0C:  # encoder config response from getPresetControls
                 if len(midi_bytes) >= 14:
                     preset = midi_bytes[3]
@@ -538,6 +547,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
             if midi_bytes[2] == 4:
                 print(f"=== PRESET SYSEX received: {midi_bytes[3]} ===")
                 self.active_mode = midi_bytes[3]
+                self._received_case4 = True
                 self._fn_fader_map = {}
                 self._device_parameters.device_control_enabled = False
                 if self.active_mode == 25:
@@ -549,13 +559,13 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                     self.schedule_message(1, self._force_device_on_state)
                 else:  # presets 0-24
                     self._send_midi((0xF0, 0x6F, 0x07, self.active_mode, 0xF7))
-                    self._device_parameters.look_for_param8_device(self.active_mode)
-                    self._device_parameters.update()
                     if self.active_mode < 24:
+                        self._device_parameters.look_for_param8_device(self.active_mode)
+                        self._device_parameters.update()
                         self._send_preset_names(self.active_mode)
+                        self._device_parameters.send_context_labels()
                     self._send_track_name()
-                    self._device_parameters.send_context_labels()
-                    self.schedule_message(1, self._mixer.update_component)
+                    self.schedule_message(10, self._mixer.update_component)
 
 
     def process_midi_bytes(self, midi_bytes, midi_processor):
@@ -602,7 +612,7 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
                 i = fn_id - 64
                 return sends[i] if i < len(sends) else None
             if 80 <= fn_id <= 111:
-                device = song.view.selected_device
+                device = track.view.selected_device if liveobj_valid(track) else None
                 if liveobj_valid(device):
                     i = fn_id - 80
                     params = device.parameters
@@ -676,4 +686,12 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
             _instances.remove(self)
         except ValueError:
             pass
+        for (preset, idx), (param, cb) in list(self._param_watchers.items()):
+            try:
+                if liveobj_valid(param) and param.value_has_listener(cb):
+                    param.remove_value_listener(cb)
+            except Exception:
+                pass
+            self._send_midi((240, 111, 18, preset, idx, 0, 247))
+        self._param_watchers = {}
         super(param8, self).disconnect()
