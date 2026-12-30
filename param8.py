@@ -187,6 +187,16 @@ class param8(ControlSurface, FnDispatchMixin, SnapshotMixin, NameRequestMixin):
     @listens('selected_track')
     def _on_selected_track_for_device(self):
         if not self._device_lock_enabled:
+            # Locked mode: show "No Device" if selected track has no devices
+            try:
+                track = self.song.view.selected_track
+                if liveobj_valid(track) and len(track.devices) == 0:
+                    self.send_display(3, 0, "No Device")  # DEVICE_NAME
+                    self.send_display(2, 0, "---")         # BANK_NAME
+                else:
+                    self._device_parameters.send_context_labels()
+            except Exception as e:
+                print(f"_on_selected_track_for_device locked: {e}")
             return
         self._send_track_name()
 
